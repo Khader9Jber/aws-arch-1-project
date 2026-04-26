@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Serverless To-Do App</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 40px 20px;
+    }
+    .app { width: 100%; max-width: 500px; }
+    h1 { text-align: center; margin-bottom: 8px; font-size: 1.8rem; }
+    .tagline {
+      text-align: center;
+      color: #888;
+      font-size: 0.85rem;
+      margin-bottom: 24px;
+    }
+    .input-row { display: flex; gap: 8px; margin-bottom: 24px; }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #16213e;
+      color: #eee;
+      font-size: 1rem;
+      outline: none;
+    }
+    input:focus { border-color: #e94560; }
+    button {
+      padding: 12px 20px;
+      border-radius: 8px;
+      border: none;
+      background: #e94560;
+      color: #fff;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: #c73752; }
+    .todo-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #16213e;
+      padding: 14px 16px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      transition: opacity 0.2s;
+    }
+    .todo-item.done { opacity: 0.5; }
+    .todo-item.done span { text-decoration: line-through; }
+    .todo-item span { flex: 1; font-size: 1rem; }
+    .todo-item input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      cursor: pointer;
+      accent-color: #e94560;
+    }
+    .delete-btn {
+      background: transparent;
+      color: #e94560;
+      border: 1px solid #e94560;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
+    .delete-btn:hover { background: #e94560; color: #fff; }
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: #555;
+      font-size: 0.95rem;
+    }
+    .count {
+      text-align: center;
+      color: #555;
+      font-size: 0.8rem;
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <h1>To-Do List</h1>
+  <p class="tagline">Powered by AWS Lambda, API Gateway, and DynamoDB</p>
+
+  <div class="input-row">
+    <input type="text" id="todoInput" placeholder="What needs to be done?">
+    <button onclick="addTodo()">Add</button>
+  </div>
+
+  <div id="todoList">
+    <p class="empty-state">Loading...</p>
+  </div>
+
+  <p class="count" id="todoCount"></p>
+</div>
+
+<script>
+  // ============================================================
+  // IMPORTANT: Replace the URL below with your API Gateway
+  // Invoke URL. It should look something like:
+  // https://abc123xyz.execute-api.us-east-1.amazonaws.com/prod/todos
+  // ============================================================
+  const API = "https://YOUR_API_ID.execute-api.us-east-1.amazonaws.com/prod/todos";
+
+  async function loadTodos() {
+    try {
+      const res = await fetch(API);
+      const todos = await res.json();
+      const list = document.getElementById("todoList");
+      const count = document.getElementById("todoCount");
+
+      if (!todos.length) {
+        list.innerHTML = '<p class="empty-state">No to-dos yet. Add one above!</p>';
+        count.textContent = "";
+        return;
+      }
+
+      const sorted = todos.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      const done = sorted.filter(t => t.completed).length;
+
+      list.innerHTML = sorted.map(t => `
+        <div class="todo-item ${t.completed ? 'done' : ''}">
+          <input type="checkbox"
+            ${t.completed ? "checked" : ""}
+            onchange="toggleTodo('${t.id}', '${t.title.replace(/'/g, "\\'")}', this.checked)">
+          <span>${t.title}</span>
+          <button class="delete-btn" onclick="deleteTodo('${t.id}')">Delete</button>
+        </div>
+      `).join("");
+
+      count.textContent = `${done} of ${sorted.length} completed`;
+    } catch (err) {
+      document.getElementById("todoList").innerHTML =
+        '<p class="empty-state">Could not load to-dos. Check your API URL.</p>';
+    }
+  }
+
+  async function addTodo() {
+    const input = document.getElementById("todoInput");
+    const title = input.value.trim();
+    if (!title) return;
+
+    await fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    });
+
+    input.value = "";
+    loadTodos();
+  }
+
+  async function toggleTodo(id, title, completed) {
+    await fetch(`${API}/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, completed }),
+    });
+    loadTodos();
+  }
+
+  async function deleteTodo(id) {
+    await fetch(`${API}/${id}`, { method: "DELETE" });
+    loadTodos();
+  }
+
+  document.getElementById("todoInput").addEventListener("keypress", (e) => {
+    if (e.key === "Enter") addTodo();
+  });
+
+  loadTodos();
+</script>
+</body>
+</html>
